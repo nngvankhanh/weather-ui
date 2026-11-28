@@ -1,0 +1,2970 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thời Tiết & Đồng Hồ Địa Phương</title>
+  <style>
+    /* ==========================================================================
+       1. THIẾT KẾ HỆ THỐNG & BIẾN MÀU (CSS VARIABLES)
+       Chỉ dùng 2 bảng màu trầm:
+       - Sáng: #d4e5f5 -> #eef3f8, chữ #0f1b2d, chữ phụ #4a5a70
+       - Tối: #0a1322 -> #15243c, chữ #e7edf5, chữ phụ #9aabc2
+       ========================================================================== */
+    :root, [data-theme="light"] {
+      --bg-base: #d4e5f5;
+      --bg-gradient: linear-gradient(145deg, #d4e5f5 0%, #eef3f8 100%);
+      --text-primary: #0f1b2d;
+      --text-secondary: #4a5a70;
+      --card-bg: rgba(255, 255, 255, 0.55);
+      --card-border: rgba(255, 255, 255, 0.7);
+      --card-shadow: 0 8px 32px 0 rgba(15, 27, 45, 0.05);
+      --pill-bg: rgba(255, 255, 255, 0.65);
+      --pill-border: rgba(15, 27, 45, 0.08);
+      --pill-hover: rgba(255, 255, 255, 0.95);
+      --pill-active: rgba(15, 27, 45, 0.08);
+      --track-bg: rgba(15, 27, 45, 0.08);
+      --divider: rgba(15, 27, 45, 0.07);
+      --input-bg: rgba(255, 255, 255, 0.85);
+      --accent: #2563eb;
+      --alert-bg: rgba(254, 242, 242, 0.9);
+      --alert-border: rgba(239, 68, 68, 0.35);
+      --alert-text: #991b1b;
+      --modal-overlay: rgba(15, 27, 45, 0.35);
+      --sun-gold: #f2b43c;
+    }
+
+    [data-theme="dark"] {
+      --bg-base: #0a1322;
+      --bg-gradient: linear-gradient(145deg, #0a1322 0%, #15243c 100%);
+      --text-primary: #e7edf5;
+      --text-secondary: #9aabc2;
+      --card-bg: rgba(21, 36, 60, 0.55);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --card-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.35);
+      --pill-bg: rgba(255, 255, 255, 0.08);
+      --pill-border: rgba(255, 255, 255, 0.12);
+      --pill-hover: rgba(255, 255, 255, 0.16);
+      --pill-active: rgba(255, 255, 255, 0.2);
+      --track-bg: rgba(255, 255, 255, 0.12);
+      --divider: rgba(255, 255, 255, 0.07);
+      --input-bg: rgba(15, 27, 45, 0.85);
+      --accent: #38bdf8;
+      --alert-bg: rgba(69, 10, 10, 0.7);
+      --alert-border: rgba(248, 113, 113, 0.35);
+      --alert-text: #fca5a5;
+      --modal-overlay: rgba(0, 0, 0, 0.65);
+      --sun-gold: #f2b43c;
+    }
+
+    /* Mức độ màu chuẩn theo hướng dẫn: #5fb27f -> #d9b44a -> #e39a4f -> #d4625a -> #9a72c2 -> #8a4b5c */
+    .lvl-1 { color: #5fb27f; }
+    .lvl-2 { color: #d9b44a; }
+    .lvl-3 { color: #e39a4f; }
+    .lvl-4 { color: #d4625a; }
+    .lvl-5 { color: #9a72c2; }
+    .lvl-6 { color: #8a4b5c; }
+
+    /* ==========================================================================
+       2. RESET & CẤU TRÚC CHUNG
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro", system-ui, sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.45;
+      position: relative;
+      overflow-x: hidden;
+      transition: background 0.6s ease, color 0.3s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Quầng sáng mềm góc trên phụ thuộc loại thời tiết */
+    .ambient-glow {
+      position: fixed;
+      top: -120px;
+      right: -80px;
+      width: 550px;
+      height: 550px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(80px);
+      opacity: 0.6;
+      transition: background 1s ease, opacity 1s ease;
+    }
+
+    .ambient-clear-day { background: radial-gradient(circle, rgba(242, 180, 60, 0.25) 0%, transparent 70%); }
+    .ambient-clear-night { background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, transparent 70%); }
+    .ambient-clouds { background: radial-gradient(circle, rgba(148, 163, 184, 0.22) 0%, transparent 70%); }
+    .ambient-rain { background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, transparent 70%); }
+    .ambient-storm { background: radial-gradient(circle, rgba(168, 85, 247, 0.25) 0%, transparent 70%); }
+    .ambient-snow { background: radial-gradient(circle, rgba(226, 232, 240, 0.25) 0%, transparent 70%); }
+
+    .app-container {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Thẻ kính mờ (Glassmorphism) */
+    .glass-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: var(--card-shadow);
+      padding: 22px;
+      position: relative;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    /* Tiêu đề thẻ: chữ nhỏ VIẾT HOA, letter-spacing .08em, màu chữ phụ, icon 1.8px */
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+
+    .card-header svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    /* Nút dạng viên thuốc (Pill buttons) */
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      border-radius: 9999px;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .pill-btn:hover {
+      background: var(--pill-hover);
+      transform: translateY(-1px);
+    }
+
+    .pill-btn:active {
+      transform: translateY(0);
+      background: var(--pill-active);
+    }
+
+    .pill-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      fill: none;
+    }
+
+    /* ==========================================================================
+       3. THANH TRÊN CÙNG (TOP BAR) - KHÔNG DÙNG FIXED
+       ========================================================================== */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .location-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .city-title-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .city-title {
+      font-size: 1.6rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .star-fav-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-secondary);
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      transition: color 0.2s ease, transform 0.2s ease;
+    }
+
+    .star-fav-btn:hover {
+      transform: scale(1.15);
+      color: var(--sun-gold);
+    }
+
+    .star-fav-btn.active {
+      color: var(--sun-gold);
+    }
+
+    .star-fav-btn svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .tz-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ==========================================================================
+       4. DẢI CHIPS: YÊU THÍCH & GẦN ĐÂY
+       ========================================================================== */
+    .chips-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .chips-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+
+    .chips-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chips-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      min-width: 68px;
+    }
+
+    .city-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      color: var(--text-primary);
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      border-radius: 9999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .city-chip:hover {
+      background: var(--pill-hover);
+      border-color: rgba(15, 27, 45, 0.2);
+    }
+
+    .city-chip.active {
+      background: var(--pill-active);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .city-chip .chip-remove {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      font-size: 11px;
+      line-height: 1;
+      color: var(--text-secondary);
+      margin-left: 2px;
+      opacity: 0.6;
+      transition: opacity 0.2s ease, background 0.2s ease;
+    }
+
+    .city-chip .chip-remove:hover {
+      opacity: 1;
+      background: rgba(220, 38, 38, 0.15);
+      color: #dc2626;
+    }
+
+    /* ==========================================================================
+       5. BANNER CẢNH BÁO THỜI TIẾT
+       ========================================================================== */
+    .alert-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: var(--alert-bg);
+      border: 1px solid var(--alert-border);
+      color: var(--alert-text);
+      margin-bottom: 20px;
+      animation: alertFadeIn 0.3s ease;
+    }
+
+    @keyframes alertFadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .alert-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .alert-left svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      stroke-width: 2;
+      fill: none;
+    }
+
+    .alert-text-body {
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .alert-close {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: currentColor;
+      font-size: 1.2rem;
+      padding: 4px;
+      opacity: 0.7;
+      transition: opacity 0.2s;
+    }
+
+    .alert-close:hover {
+      opacity: 1;
+    }
+
+    /* ==========================================================================
+       6. KHỐI HERO: ĐỒNG HỒ & THỜI TIẾT HIỆN TẠI (2 CỘT MÁY TÍNH / 1 CỘT ĐT)
+       ========================================================================== */
+    .hero-section {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    /* Thẻ Đồng hồ */
+    .clock-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 220px;
+      overflow: hidden;
+    }
+
+    .clock-display-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      width: 100%;
+      overflow: hidden;
+      margin: 4px 0 10px;
+    }
+
+    .clock-time {
+      font-weight: 200;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      white-space: nowrap;
+      color: var(--text-primary);
+    }
+
+    .clock-period {
+      font-size: 1.4rem;
+      font-weight: 300;
+      color: var(--text-secondary);
+      letter-spacing: 0.04em;
+    }
+
+    .clock-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .clock-date-gregorian {
+      font-size: 1.15rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .clock-date-lunar {
+      font-size: 0.92rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .clock-tz-note {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      opacity: 0.85;
+    }
+
+    /* Thẻ Thời tiết hiện tại */
+    .weather-current-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 220px;
+    }
+
+    .current-main-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .current-temp-block {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .current-temp {
+      font-size: 4.4rem;
+      font-weight: 200;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--text-primary);
+    }
+
+    .current-desc {
+      font-size: 1.15rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-top: 6px;
+    }
+
+    .current-hlf {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .current-icon-wrap {
+      width: 88px;
+      height: 88px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .current-chips-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .mini-stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+    }
+
+    .mini-stat-chip strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       7. DỰ BÁO 24 GIỜ TỚI (DẢI CUỘN NGANG)
+       ========================================================================== */
+    .forecast-hourly-section {
+      margin-bottom: 20px;
+    }
+
+    .hourly-scroll-container {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 6px;
+      scroll-behavior: smooth;
+    }
+
+    .hourly-scroll-container::-webkit-scrollbar {
+      display: none;
+    }
+
+    .hourly-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 68px;
+      padding: 12px 8px;
+      border-radius: 18px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      flex-shrink: 0;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+
+    .hourly-item:hover {
+      background: var(--pill-hover);
+      transform: translateY(-2px);
+    }
+
+    .hourly-time {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .hourly-icon {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hourly-rain {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #38bdf8;
+      min-height: 14px;
+    }
+
+    .hourly-temp {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .hourly-item.milestone {
+      background: rgba(242, 180, 60, 0.12);
+      border-color: rgba(242, 180, 60, 0.3);
+      min-width: 80px;
+    }
+
+    .hourly-item.milestone .hourly-time {
+      color: #d97706;
+      font-weight: 600;
+    }
+
+    .hourly-item.milestone .hourly-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       8. DỰ BÁO 7 NGÀY (DANH SÁCH + THANH NHIỆT ĐỘ CÙNG THANG ĐO)
+       ========================================================================== */
+    .forecast-daily-section {
+      margin-bottom: 20px;
+    }
+
+    .daily-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .daily-row {
+      display: grid;
+      grid-template-columns: 140px 36px 48px 36px 1fr 36px;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .daily-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .daily-name {
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .daily-icon-cell {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .daily-rain-chance {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #38bdf8;
+      text-align: right;
+    }
+
+    .daily-temp-low {
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    .daily-temp-high {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      text-align: left;
+    }
+
+    .daily-bar-container {
+      position: relative;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--track-bg);
+      overflow: visible;
+      width: 100%;
+    }
+
+    .daily-bar-range {
+      position: absolute;
+      height: 100%;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #38bdf8 0%, #34d399 35%, #fbbf24 70%, #f87171 100%);
+    }
+
+    .daily-bar-dot {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--accent);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.4);
+      z-index: 2;
+    }
+
+    /* ==========================================================================
+       9. LƯỚI Ô CHI TIẾT (BENTO GRID - 4 CỘT MÁY TÍNH / 2 CỘT ĐIỆN THOẠI)
+       ========================================================================== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
+    .bento-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 160px;
+    }
+
+    .bento-col-span-2 {
+      grid-column: span 2;
+    }
+
+    .bento-main-stat {
+      font-size: 1.85rem;
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .bento-sub-stat {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* Thanh Gradient chỉ số (UV / AQI) */
+    .index-bar-track {
+      position: relative;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      margin: 12px 0 8px;
+    }
+
+    .aqi-bar-bg {
+      background: linear-gradient(to right, #5fb27f, #d9b44a, #e39a4f, #d4625a, #9a72c2, #8a4b5c);
+    }
+
+    .uv-bar-bg {
+      background: linear-gradient(to right, #5fb27f, #d9b44a, #e39a4f, #d4625a, #9a72c2);
+    }
+
+    .index-indicator-dot {
+      position: absolute;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--text-primary);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Ô GIÓ (Spans 2 cols) */
+    .wind-content-wrap {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .compass-container {
+      position: relative;
+      width: 130px;
+      height: 130px;
+      flex-shrink: 0;
+    }
+
+    .compass-svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .compass-details {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .real-compass-btn {
+      align-self: flex-start;
+      margin-top: 6px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+    }
+
+    .real-compass-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    /* Ô MẶT TRỜI (Spans 2 cols) */
+    .sun-card-content {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .sun-arc-wrap {
+      width: 100%;
+      height: 90px;
+      position: relative;
+    }
+
+    .sun-arc-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .sun-times-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .sun-note {
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-top: 8px;
+    }
+
+    /* ==========================================================================
+       10. CHẾ ĐỘ TOÀN MÀN HÌNH (FULLSCREEN MÀN HÌNH TREO TƯỜNG)
+       ========================================================================== */
+    body.is-fullscreen {
+      padding: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.is-fullscreen .app-container {
+      max-width: 100vw;
+      width: 100%;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 40px;
+    }
+
+    body.is-fullscreen .chips-section,
+    body.is-fullscreen .forecast-hourly-section,
+    body.is-fullscreen .forecast-daily-section,
+    body.is-fullscreen .bento-grid,
+    body.is-fullscreen .alert-banner,
+    body.is-fullscreen .top-actions {
+      display: none !important;
+    }
+
+    body.is-fullscreen .top-bar {
+      margin-bottom: 24px;
+      justify-content: center;
+    }
+
+    body.is-fullscreen .hero-section {
+      grid-template-columns: 1fr;
+      max-width: 800px;
+      width: 100%;
+      text-align: center;
+    }
+
+    body.is-fullscreen .clock-card {
+      align-items: center;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    body.is-fullscreen .clock-display-wrap {
+      justify-content: center;
+    }
+
+    body.is-fullscreen .weather-current-card {
+      background: var(--card-bg);
+      border-radius: 24px;
+      padding: 16px 28px;
+      margin: 0 auto;
+      max-width: 480px;
+      min-height: auto;
+    }
+
+    body.is-fullscreen .fullscreen-exit-btn {
+      display: inline-flex !important;
+    }
+
+    .fullscreen-exit-btn {
+      display: none;
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+    }
+
+    /* ==========================================================================
+       11. HỘP THOẠI TÌM KIẾM THÀNH PHỐ (SEARCH OVERLAY)
+       ========================================================================== */
+    .search-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: var(--modal-overlay);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 999;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 80px 20px 20px;
+      animation: modalFadeIn 0.2s ease;
+    }
+
+    @keyframes modalFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .search-modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.25);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      overflow: hidden;
+      animation: modalSlideDown 0.25s ease;
+    }
+
+    @keyframes modalSlideDown {
+      from { transform: translateY(-16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .search-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .search-input-wrap svg {
+      width: 18px;
+      height: 18px;
+      stroke: var(--text-secondary);
+      stroke-width: 2;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    .search-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 1rem;
+      color: var(--text-primary);
+      font-family: inherit;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-secondary);
+    }
+
+    .search-close-btn {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 4px;
+      border-radius: 50%;
+    }
+
+    .search-results-list {
+      max-height: 320px;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .search-result-item {
+      display: flex;
+      flex-direction: column;
+      padding: 12px 20px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .search-result-item:hover, .search-result-item.selected {
+      background: var(--pill-hover);
+    }
+
+    .search-item-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .search-item-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .search-empty {
+      padding: 24px 20px;
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       12. THÔNG BÁO TOAST
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 500;
+      z-index: 1000;
+      animation: toastIn 0.3s ease;
+    }
+
+    @keyframes toastIn {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* ==========================================================================
+       13. RESPONSIVE BREAKPOINTS
+       ========================================================================== */
+    @media (max-width: 900px) {
+      .hero-section {
+        grid-template-columns: 1fr;
+      }
+      .bento-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .bento-col-span-2 {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .app-container {
+        padding: 16px 14px 40px;
+      }
+      .city-title {
+        font-size: 1.35rem;
+      }
+      .top-actions .btn-label {
+        display: none;
+      }
+      .pill-btn {
+        padding: 8px 10px;
+      }
+      .daily-row {
+        grid-template-columns: 95px 28px 40px 30px 1fr 30px;
+        gap: 6px;
+        font-size: 0.84rem;
+      }
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+      .bento-col-span-2 {
+        grid-column: span 1;
+      }
+      .wind-content-wrap {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    /* ==========================================================================
+       14. TÔN TRỌNG PREFERS-REDUCED-MOTION
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body data-theme="auto">
+  <!-- Quầng sáng mềm đổi màu nhẹ theo thời tiết -->
+  <div class="ambient-glow ambient-clear-day" id="ambient-glow"></div>
+
+  <div class="app-container">
+    <!-- THANH TRÊN CÙNG (KHÔNG DÙNG FIXED TRÁNH ĐÈ NỘI DUNG) -->
+    <header class="top-bar">
+      <div class="location-group">
+        <div class="city-title-wrapper">
+          <h1 class="city-title" id="display-city-name">TP. Hồ Chí Minh</h1>
+          <button class="star-fav-btn" id="star-fav-btn" title="Thêm/Xóa khỏi danh sách Yêu thích" onclick="toggleCurrentFavorite()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+          </button>
+        </div>
+        <span class="tz-badge" id="display-tz-badge">Giờ địa phương · GMT+7</span>
+      </div>
+
+      <div class="top-actions">
+        <!-- Nút Tìm kiếm -->
+        <button class="pill-btn" onclick="openSearchModal()" title="Tìm kiếm thành phố (Phím /)">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span class="btn-label">Tìm kiếm</span>
+        </button>
+
+        <!-- Nút Vị trí của tôi -->
+        <button class="pill-btn" id="btn-my-location" onclick="handleMyLocation()" title="Lấy thời tiết theo vị trí GPS của bạn">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>
+          <span class="btn-label">Vị trí của tôi</span>
+        </button>
+
+        <!-- Nút Làm mới -->
+        <button class="pill-btn" id="btn-refresh" onclick="refreshCurrentWeather()" title="Cập nhật lại dữ liệu thời tiết">
+          <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <span class="btn-label">Làm mới</span>
+        </button>
+
+        <!-- Nút Chu kỳ Theme: Tự động -> Sáng -> Tối -->
+        <button class="pill-btn" id="btn-theme" onclick="cycleThemeMode()" title="Đổi giao diện: Tự động / Sáng / Tối">
+          <svg id="theme-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <span class="btn-label" id="theme-label">Tự động</span>
+        </button>
+
+        <!-- Nút Định dạng giờ: 12h / 24h -->
+        <button class="pill-btn" id="btn-hour-cycle" onclick="toggleHourCycle()" title="Chuyển đổi 12 giờ / 24 giờ">
+          <span id="hour-cycle-label">24h</span>
+        </button>
+
+        <!-- Nút Toàn màn hình -->
+        <button class="pill-btn" onclick="toggleFullscreen()" title="Chế độ toàn màn hình xem giờ treo tường">
+          <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+          <span class="btn-label">Toàn màn hình</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- DẢI CHIPS: YÊU THÍCH (TỐI ĐA 8) & GẦN ĐÂY (TỐI ĐA 5) -->
+    <section class="chips-section" id="chips-section">
+      <!-- Hàng Yêu thích -->
+      <div class="chips-row" id="fav-chips-row">
+        <span class="chips-label">Yêu thích:</span>
+        <div id="fav-chips-list" style="display: inline-flex; gap: 8px;"></div>
+      </div>
+      <!-- Hàng Gần đây -->
+      <div class="chips-row" id="recent-chips-row">
+        <span class="chips-label">Gần đây:</span>
+        <div id="recent-chips-list" style="display: inline-flex; gap: 8px;"></div>
+      </div>
+    </section>
+
+    <!-- BANNER CẢNH BÁO THỜI TIẾT (ẨN KHI KHÔNG CÓ CẢNH BÁO) -->
+    <div class="alert-banner" id="alert-banner" style="display: none;">
+      <div class="alert-left">
+        <svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <div class="alert-text-body" id="alert-text-body">Cảnh báo thời tiết nguy hiểm.</div>
+      </div>
+      <button class="alert-close" onclick="dismissAlert()" title="Đóng cảnh báo">&times;</button>
+    </div>
+
+    <!-- KHỐI HERO: ĐỒNG HỒ & THỜI TIẾT HIỆN TẠI -->
+    <section class="hero-section">
+      <!-- 1. ĐỒNG HỒ THEO MÚI GIỜ THÀNH PHỐ -->
+      <div class="glass-card clock-card" id="clock-container">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span id="clock-card-title">ĐỒNG HỒ ĐỊA PHƯƠNG</span>
+        </div>
+
+        <div class="clock-display-wrap">
+          <div class="clock-time tabular-nums" id="clock-time">--:--:--</div>
+          <span class="clock-period" id="clock-period"></span>
+        </div>
+
+        <div class="clock-info">
+          <div class="clock-date-gregorian" id="clock-date-gregorian">Thứ ..., ... tháng ..., ....</div>
+          <div class="clock-date-lunar" id="clock-date-lunar">Âm lịch: đang tính...</div>
+          <div class="clock-tz-note" id="clock-tz-note">Hiển thị theo múi giờ chuẩn của thành phố</div>
+        </div>
+      </div>
+
+      <!-- 2. THỜI TIẾT HIỆN TẠI -->
+      <div class="glass-card weather-current-card" id="weather-current-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>
+          <span>HIỆN TẠI</span>
+        </div>
+
+        <div class="current-main-row">
+          <div class="current-temp-block">
+            <div class="current-temp tabular-nums" id="current-temp">--°</div>
+            <div class="current-desc" id="current-desc">Đang tải...</div>
+            <div class="current-hlf" id="current-hlf">C: --° · T: --° · Cảm giác --°</div>
+          </div>
+          <div class="current-icon-wrap" id="current-icon-wrap">
+            <!-- Icon thời tiết SVG sẽ chèn vào đây -->
+          </div>
+        </div>
+
+        <div class="current-chips-row">
+          <span class="mini-stat-chip" id="chip-humidity">Độ ẩm: <strong>--%</strong></span>
+          <span class="mini-stat-chip" id="chip-wind">Gió: <strong>-- km/h</strong></span>
+          <span class="mini-stat-chip" id="chip-aqi">AQI: <strong>--</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DỰ BÁO 24 GIỜ TỚI -->
+    <section class="glass-card forecast-hourly-section">
+      <div class="card-header">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        <span>DỰ BÁO 24 GIỜ TỚI</span>
+      </div>
+      <div class="hourly-scroll-container" id="hourly-scroll-container">
+        <!-- Render 24 giờ + mốc Bình minh / Hoàng hôn -->
+      </div>
+    </section>
+
+    <!-- DỰ BÁO 7 NGÀY -->
+    <section class="glass-card forecast-daily-section">
+      <div class="card-header">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <span>DỰ BÁO 7 NGÀY</span>
+      </div>
+      <div class="daily-list" id="daily-list">
+        <!-- Render 7 ngày dạng danh sách kèm thanh nhiệt độ toàn tuần -->
+      </div>
+    </section>
+
+    <!-- LƯỚI BENTO Ô CHI TIẾT (4 CỘT MÁY TÍNH / 2 CỘT ĐIỆN THOẠI) -->
+    <section class="bento-grid">
+      <!-- 1. GIÓ (RỘNG 2 Ô) -->
+      <div class="glass-card bento-card bento-col-span-2">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"></path><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"></path><path d="M9.8 4.4A2 2 0 1 1 11 8H2"></path></svg>
+          <span>GIÓ & HƯỚNG GIÓ</span>
+        </div>
+        <div class="wind-content-wrap">
+          <!-- La bàn SVG -->
+          <div class="compass-container">
+            <svg class="compass-svg" viewBox="0 0 160 160" id="compass-svg">
+              <circle cx="80" cy="80" r="72" fill="none" stroke="var(--card-border)" stroke-width="1.5"></circle>
+              <!-- Nhóm mặt la bàn xoay khi dùng la bàn thật -->
+              <g id="compass-rose" style="transform-origin: 80px 80px; transition: transform 0.3s ease-out;">
+                <!-- Vạch độ la bàn -->
+                <line x1="80" y1="12" x2="80" y2="20" stroke="var(--text-secondary)" stroke-width="2"></line>
+                <line x1="148" y1="80" x2="140" y2="80" stroke="var(--text-secondary)" stroke-width="2"></line>
+                <line x1="80" y1="148" x2="80" y2="140" stroke="var(--text-secondary)" stroke-width="2"></line>
+                <line x1="12" y1="80" x2="20" y2="80" stroke="var(--text-secondary)" stroke-width="2"></line>
+                <!-- Chữ B / Đ / N / T -->
+                <text x="80" y="32" font-size="12" font-weight="700" fill="var(--text-primary)" text-anchor="middle">B</text>
+                <text x="130" y="84" font-size="12" font-weight="700" fill="var(--text-secondary)" text-anchor="middle">Đ</text>
+                <text x="80" y="136" font-size="12" font-weight="700" fill="var(--text-secondary)" text-anchor="middle">N</text>
+                <text x="30" y="84" font-size="12" font-weight="700" fill="var(--text-secondary)" text-anchor="middle">T</text>
+              </g>
+              <!-- Tâm la bàn hiển thị tốc độ -->
+              <circle cx="80" cy="80" r="26" fill="var(--pill-bg)" stroke="var(--pill-border)" stroke-width="1"></circle>
+              <text x="80" y="78" font-size="15" font-weight="700" fill="var(--text-primary)" text-anchor="middle" id="compass-center-speed">--</text>
+              <text x="80" y="91" font-size="9" font-weight="500" fill="var(--text-secondary)" text-anchor="middle">km/h</text>
+              <!-- Mũi tên gió: đầu mũi tên chỉ hướng gió THỔI TỚI -->
+              <g id="compass-arrow-group" style="transform-origin: 80px 80px; transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);">
+                <polygon points="80,14 86,34 80,28 74,34" fill="#38bdf8"></polygon>
+                <line x1="80" y1="28" x2="80" y2="124" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3 3"></line>
+                <circle cx="80" cy="124" r="3" fill="#38bdf8"></circle>
+              </g>
+            </svg>
+          </div>
+
+          <div class="compass-details">
+            <div class="bento-main-stat" id="wind-speed-text">-- km/h</div>
+            <div class="bento-sub-stat" id="wind-gusts-text">Gió giật: -- km/h</div>
+            <div class="bento-sub-stat" id="wind-dir-text">Hướng gió: --</div>
+            <button class="pill-btn real-compass-btn" id="real-compass-btn" onclick="toggleRealCompass()">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+              <span>La bàn thật</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. MẶT TRỜI (RỘNG 2 Ô) -->
+      <div class="glass-card bento-card bento-col-span-2">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <span>MẶT TRỜI & BAN NGÀY</span>
+        </div>
+        <div class="sun-card-content">
+          <div class="sun-arc-wrap">
+            <svg class="sun-arc-svg" viewBox="0 0 280 90" id="sun-arc-svg">
+              <defs>
+                <filter id="sun-glow" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="4" result="glow"></feGaussianBlur>
+                  <feMerge>
+                    <feMergeNode in="glow"></feMergeNode>
+                    <feMergeNode in="SourceGraphic"></feMergeNode>
+                  </feMerge>
+                </filter>
+              </defs>
+              <!-- Đường chân trời -->
+              <line x1="16" y1="78" x2="264" y2="78" stroke="var(--divider)" stroke-width="1.5"></line>
+              <!-- Vòng cung Bézier nền mờ -->
+              <path id="sun-arc-bg" d="M 30,78 Q 140,10 250,78" fill="none" stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="4 4" stroke-width="2"></path>
+              <!-- Phần vòng cung đã qua tô màu vàng -->
+              <path id="sun-arc-elapsed" d="M 30,78 Q 140,10 250,78" fill="none" stroke="var(--sun-gold)" stroke-width="3" stroke-linecap="round"></path>
+              <!-- Chấm mặt trời hiện tại -->
+              <circle id="sun-dot" cx="30" cy="78" r="6.5" fill="var(--sun-gold)" filter="url(#sun-glow)"></circle>
+            </svg>
+          </div>
+
+          <div class="sun-times-row">
+            <span>Bình minh: <strong id="sun-rise-time">--:--</strong></span>
+            <span>Hoàng hôn: <strong id="sun-set-time">--:--</strong></span>
+          </div>
+          <div class="sun-note" id="sun-note">Đang tính thời gian chiếu sáng...</div>
+        </div>
+      </div>
+
+      <!-- 3. CHẤT LƯỢNG KHÔNG KHÍ (RỘNG 2 Ô) -->
+      <div class="glass-card bento-card bento-col-span-2">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+          <span>CHẤT LƯỢNG KHÔNG KHÍ (US AQI)</span>
+        </div>
+        <div>
+          <div style="display: flex; align-items: baseline; justify-content: space-between;">
+            <div class="bento-main-stat" id="aqi-stat-text">--</div>
+            <div style="font-size: 0.88rem; font-weight: 600;" id="aqi-level-badge">Đang tải...</div>
+          </div>
+          <div class="index-bar-track aqi-bar-bg">
+            <div class="index-indicator-dot" id="aqi-indicator-dot" style="left: 0%;"></div>
+          </div>
+          <div class="bento-sub-stat" id="aqi-desc-text">Khuyến nghị: Đang cập nhật chỉ số...</div>
+          <div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 6px;" id="aqi-pm25-text">PM2.5: -- μg/m³</div>
+        </div>
+      </div>
+
+      <!-- 4. CHỈ SỐ UV -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>
+          <span>CHỈ SỐ UV</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="uv-stat-text">--</div>
+          <div class="index-bar-track uv-bar-bg">
+            <div class="index-indicator-dot" id="uv-indicator-dot" style="left: 0%;"></div>
+          </div>
+          <div class="bento-sub-stat" id="uv-advice-text">Cao nhất hôm nay.</div>
+        </div>
+      </div>
+
+      <!-- 5. CẢM GIÁC NHƯ -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path></svg>
+          <span>CẢM GIÁC NHƯ</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="feels-stat-text">--°</div>
+          <div class="bento-sub-stat" id="feels-advice-text">Tương đương với nhiệt độ thực tế.</div>
+        </div>
+      </div>
+
+      <!-- 6. ĐỘ ẨM & ĐIỂM SƯƠNG -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
+          <span>ĐỘ ẨM</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="humidity-stat-text">--%</div>
+          <div class="bento-sub-stat" id="dew-point-text">Điểm sương: --°C</div>
+        </div>
+      </div>
+
+      <!-- 7. MƯA 24H TỚI -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><line x1="16" y1="13" x2="16" y2="21"></line><line x1="8" y1="13" x2="8" y2="21"></line><line x1="12" y1="15" x2="12" y2="23"></line><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"></path></svg>
+          <span>MƯA 24H TỚI</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="rain-stat-text">--%</div>
+          <div class="bento-sub-stat" id="rain-accum-text">Lượng mưa dự kiến: 0.0 mm</div>
+        </div>
+      </div>
+
+      <!-- 8. TẦM NHÌN -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <span>TẦM NHÌN</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="visibility-stat-text">-- km</div>
+          <div class="bento-sub-stat" id="visibility-desc-text">Rất rõ ràng.</div>
+        </div>
+      </div>
+
+      <!-- 9. ÁP SUẤT KHÍ QUYỂN -->
+      <div class="glass-card bento-card">
+        <div class="card-header">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 8 10"></polyline></svg>
+          <span>ÁP SUẤT</span>
+        </div>
+        <div>
+          <div class="bento-main-stat" id="pressure-stat-text">-- hPa</div>
+          <div class="bento-sub-stat" id="pressure-desc-text">Khí quyển ổn định.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NÚT THOÁT TOÀN MÀN HÌNH -->
+    <button class="pill-btn fullscreen-exit-btn" id="fullscreen-exit-btn" onclick="toggleFullscreen()">
+      <svg viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>
+      <span>Thoát toàn màn hình (Esc)</span>
+    </button>
+  </div>
+
+  <!-- HỘP THOẠI TÌM KIẾM THÀNH PHỐ -->
+  <div class="search-overlay" id="search-overlay" style="display: none;" onclick="handleOverlayClick(event)">
+    <div class="search-modal" onclick="event.stopPropagation()">
+      <div class="search-input-wrap">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" class="search-input" id="search-input" placeholder="Nhập tên thành phố (vd: Ha Noi, Tokyo, Paris...)" autocomplete="off">
+        <button class="search-close-btn" onclick="closeSearchModal()">&times;</button>
+      </div>
+      <div class="search-results-list" id="search-results-list">
+        <div class="search-empty">Gõ tên để tìm kiếm nhanh các địa điểm trên toàn thế giới</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST THÔNG BÁO -->
+  <div class="toast" id="toast" style="display: none;"></div>
+
+  <!-- ==========================================================================
+       JAVASCRIPT CHÍNH (INLINE VANILLA JS - KHÔNG FRAMEWORK)
+       ========================================================================== -->
+  <script>
+    /*
+     * ==========================================================================
+     * HƯỚNG DẪN CẤU HÌNH & THÀNH PHỐ MẶC ĐỊNH:
+     * - Để đổi thành phố mặc định khi vừa mở trang:
+     *   Hãy sửa đối tượng `DEFAULT_CITY` bên dưới với tọa độ và múi giờ tương ứng.
+     * ==========================================================================
+     */
+    const DEFAULT_CITY = {
+      name: 'TP. Hồ Chí Minh',
+      country: 'Việt Nam',
+      admin1: 'Thành phố Hồ Chí Minh',
+      lat: 10.82302,
+      lon: 106.62965,
+      timezone: 'Asia/Ho_Chi_Minh'
+    };
+
+    // State ứng dụng
+    let currentCity = { ...DEFAULT_CITY };
+    let weatherData = null;
+    let aqiData = null;
+    let currentRequestId = 0; // Chống race-condition khi đổi thành phố nhanh
+    let is12HourCycle = false; // Định dạng giờ 12h / 24h
+    let themeMode = 'auto'; // 'auto' | 'light' | 'dark'
+    let favorites = [];
+    let recents = [];
+
+    // Cảm biến la bàn thật
+    let isRealCompassActive = false;
+    let realCompassTimer = null;
+    let realCompassDataReceived = false;
+
+    /* ==========================================================================
+       1. ICON THỜI TIẾT ĐA MÀU (INLINE SVG - TUYỆT ĐỐI KHÔNG DÙNG EMOJI)
+       ========================================================================== */
+    function getWeatherSvg(wmoCode, isDay = 1, size = 32) {
+      // 0: Quang đãng
+      if (wmoCode === 0) {
+        if (isDay) {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="14" fill="#f2b43c"/>
+            <g stroke="#f2b43c" stroke-width="3" stroke-linecap="round">
+              <line x1="32" y1="6" x2="32" y2="12"/>
+              <line x1="32" y1="52" x2="32" y2="58"/>
+              <line x1="6" y1="32" x2="12" y2="32"/>
+              <line x1="52" y1="32" x2="58" y2="32"/>
+              <line x1="13.6" y1="13.6" x2="17.8" y2="17.8"/>
+              <line x1="46.2" y1="46.2" x2="50.4" y2="50.4"/>
+              <line x1="13.6" y1="50.4" x2="17.8" y2="46.2"/>
+              <line x1="46.2" y1="17.8" x2="50.4" y2="13.6"/>
+            </g>
+          </svg>`;
+        } else {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+            <path d="M42 36a16 16 0 0 1-20-20 18 18 0 1 0 20 20z" fill="#cbd5e1"/>
+            <circle cx="44" cy="18" r="1.5" fill="#f2b43c"/>
+            <circle cx="48" cy="26" r="1" fill="#f2b43c"/>
+          </svg>`;
+        }
+      }
+      // 1, 2: Ít mây, mây rải rác
+      if (wmoCode === 1 || wmoCode === 2) {
+        if (isDay) {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+            <circle cx="26" cy="24" r="10" fill="#f2b43c"/>
+            <path d="M22 48h22a10 10 0 0 0 1.5-19.9A14 14 0 0 0 18 34a10 10 0 0 0 4 14z" fill="#94a3b8" opacity="0.9"/>
+          </svg>`;
+        } else {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+            <path d="M34 26a10 10 0 0 1-12-12 12 12 0 1 0 12 12z" fill="#cbd5e1"/>
+            <path d="M22 48h22a10 10 0 0 0 1.5-19.9A14 14 0 0 0 18 34a10 10 0 0 0 4 14z" fill="#64748b" opacity="0.85"/>
+          </svg>`;
+        }
+      }
+      // 3: Nhiều mây / Âm u
+      if (wmoCode === 3) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M18 46h26a9 9 0 0 0 1-17.9A13 13 0 0 0 20 33a9 9 0 0 0-2 13z" fill="#94a3b8"/>
+          <path d="M26 50h24a8 8 0 0 0 1-15.9A11 11 0 0 0 28 38a8 8 0 0 0-2 12z" fill="#64748b" opacity="0.7"/>
+        </svg>`;
+      }
+      // 45, 48: Sương mù
+      if (wmoCode === 45 || wmoCode === 48) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 34h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#94a3b8" opacity="0.75"/>
+          <line x1="16" y1="42" x2="48" y2="42" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+          <line x1="20" y1="48" x2="44" y2="48" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+        </svg>`;
+      }
+      // 51, 53, 55: Mưa phùn
+      if (wmoCode >= 51 && wmoCode <= 55) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 36h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#94a3b8"/>
+          <g fill="#38bdf8">
+            <circle cx="24" cy="44" r="2"/>
+            <circle cx="34" cy="44" r="2"/>
+            <circle cx="44" cy="44" r="2"/>
+            <circle cx="28" cy="52" r="2"/>
+            <circle cx="38" cy="52" r="2"/>
+          </g>
+        </svg>`;
+      }
+      // 61, 63, 65, 80, 81: Mưa vừa / Mưa rào
+      if ((wmoCode >= 61 && wmoCode <= 65) || wmoCode === 80 || wmoCode === 81) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 34h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#64748b"/>
+          <g stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round">
+            <line x1="24" y1="42" x2="21" y2="52"/>
+            <line x1="33" y1="42" x2="30" y2="52"/>
+            <line x1="42" y1="42" x2="39" y2="52"/>
+          </g>
+        </svg>`;
+      }
+      // 82: Mưa rào xối xả
+      if (wmoCode === 82) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 32h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#475569"/>
+          <g stroke="#0284c7" stroke-width="3" stroke-linecap="round">
+            <line x1="22" y1="40" x2="18" y2="54"/>
+            <line x1="32" y1="40" x2="28" y2="54"/>
+            <line x1="42" y1="40" x2="38" y2="54"/>
+          </g>
+        </svg>`;
+      }
+      // 71, 73, 75, 77, 85, 86: Tuyết
+      if ((wmoCode >= 71 && wmoCode <= 77) || wmoCode === 85 || wmoCode === 86) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 34h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#94a3b8"/>
+          <g fill="#e2e8f0">
+            <circle cx="24" cy="44" r="2.5"/>
+            <circle cx="34" cy="44" r="2.5"/>
+            <circle cx="44" cy="44" r="2.5"/>
+            <circle cx="29" cy="52" r="2.5"/>
+            <circle cx="39" cy="52" r="2.5"/>
+          </g>
+        </svg>`;
+      }
+      // 95, 96, 99: Giông bão / Mưa đá
+      if (wmoCode === 95 || wmoCode === 96 || wmoCode === 99) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+          <path d="M20 32h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#334155"/>
+          <polygon points="32,36 26,46 32,46 29,56 39,44 33,44" fill="#eab308"/>
+        </svg>`;
+      }
+      // Mặc định: Mây
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64">
+        <path d="M20 36h24a8 8 0 0 0 0-16 11 11 0 0 0-21 4 8 8 0 0 0-3 12z" fill="#94a3b8"/>
+      </svg>`;
+    }
+
+    // Mô tả thời tiết tiếng Việt chuẩn theo mã WMO
+    function getWeatherDescription(code) {
+      const map = {
+        0: 'Trời quang đãng',
+        1: 'Hầu như quang đãng',
+        2: 'Mây rải rác',
+        3: 'Nhiều mây âm u',
+        45: 'Sương mù',
+        48: 'Sương mù đóng băng',
+        51: 'Mưa phùn nhẹ',
+        53: 'Mưa phùn vừa',
+        55: 'Mưa phùn dày hạt',
+        56: 'Mưa phùn buốt giá',
+        57: 'Mưa phùn buốt dày',
+        61: 'Mưa nhỏ',
+        63: 'Mưa vừa',
+        65: 'Mưa to diện rộng',
+        66: 'Mưa đóng băng',
+        67: 'Mưa đá buốt giá',
+        71: 'Tuyết rơi nhẹ',
+        73: 'Tuyết rơi vừa',
+        75: 'Tuyết rơi dày',
+        77: 'Hạt tuyết rơi',
+        80: 'Mưa rào nhẹ',
+        81: 'Mưa rào vừa',
+        82: 'Mưa rào dữ dội',
+        85: 'Mưa tuyết rào',
+        86: 'Mưa tuyết rào dày',
+        95: 'Giông bão',
+        96: 'Giông bão kèm mưa đá nhẹ',
+        99: 'Giông bão kèm mưa đá dữ dội'
+      };
+      return map[code] || 'Thời tiết ổn định';
+    }
+
+    /* ==========================================================================
+       2. ĐỒNG HỒ, NGÀY TIẾNG VIỆT & ÂM LỊCH (THEO MÚI GIỜ THÀNH PHỐ)
+       ========================================================================== */
+    function updateClock() {
+      if (!currentCity || !currentCity.timezone) return;
+      const now = new Date();
+
+      // 1. Giờ theo múi giờ thành phố
+      let hour = '', minute = '', second = '', dayPeriod = '';
+      try {
+        const timeFmt = new Intl.DateTimeFormat('en-GB', {
+          timeZone: currentCity.timezone,
+          hour: 'numeric',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: is12HourCycle ? 'h12' : 'h23'
+        });
+        const parts = timeFmt.formatToParts(now);
+        for (const p of parts) {
+          if (p.type === 'hour') hour = p.value;
+          if (p.type === 'minute') minute = p.value;
+          if (p.type === 'second') second = p.value;
+          if (p.type === 'dayPeriod') dayPeriod = p.value.toUpperCase();
+        }
+      } catch (e) {
+        // Fallback an toàn nếu múi giờ lỗi
+        const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+        hour = String(is12HourCycle ? (h % 12 || 12) : h).padStart(2, '0');
+        minute = String(m).padStart(2, '0');
+        second = String(s).padStart(2, '0');
+        dayPeriod = h >= 12 ? 'PM' : 'AM';
+      }
+
+      const timeStr = `${hour.padStart(2, '0')}:${minute}:${second}`;
+      const clockTimeEl = document.getElementById('clock-time');
+      const clockPeriodEl = document.getElementById('clock-period');
+
+      if (clockTimeEl) {
+        clockTimeEl.textContent = timeStr;
+      }
+      if (clockPeriodEl) {
+        clockPeriodEl.textContent = is12HourCycle ? ` ${dayPeriod}` : '';
+      }
+
+      // Tự co giãn font chữ bằng Canvas measureText để không bao giờ tràn khung
+      fitClockText(timeStr + (is12HourCycle ? ' ' + dayPeriod : ''));
+
+      // 2. Ngày Dương lịch tiếng Việt (vd: "Thứ Sáu, 27 tháng 11, 2026")
+      try {
+        const dateFmt = new Intl.DateTimeFormat('vi-VN', {
+          timeZone: currentCity.timezone,
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+        const dStr = dateFmt.format(now);
+        // Chuẩn hóa chữ cái đầu thành viết hoa (vd: "thứ Sáu" -> "Thứ Sáu")
+        const capitalized = dStr.charAt(0).toUpperCase() + dStr.slice(1);
+        document.getElementById('clock-date-gregorian').textContent = capitalized;
+      } catch (e) {
+        document.getElementById('clock-date-gregorian').textContent = now.toLocaleDateString('vi-VN');
+      }
+
+      // 3. Ngày Âm lịch (sử dụng Intl en-u-ca-chinese & vi-u-ca-chinese)
+      updateLunarDate(now, currentCity.timezone);
+
+      // Cập nhật lại theme tự động nếu đang ở chế độ 'auto'
+      if (themeMode === 'auto') {
+        applyAutoTheme();
+      }
+    }
+
+    // Co giãn chữ giờ bằng canvas measureText
+    let fitCanvas = null;
+    let fitCtx = null;
+    function fitClockText(text) {
+      const container = document.getElementById('clock-container');
+      const target = document.getElementById('clock-time');
+      if (!container || !target) return;
+
+      if (!fitCanvas) {
+        fitCanvas = document.createElement('canvas');
+        fitCtx = fitCanvas.getContext('2d');
+      }
+
+      const isFs = document.body.classList.contains('is-fullscreen');
+      const containerWidth = container.clientWidth - 44; // trừ padding an toàn
+      if (containerWidth <= 0) return;
+
+      fitCtx.font = '200 100px "Segoe UI Variable", -apple-system, system-ui, sans-serif';
+      const measuredWidth = fitCtx.measureText(text).width;
+      if (measuredWidth <= 0) return;
+
+      let calcSize = (containerWidth / measuredWidth) * 100;
+      const maxSize = isFs ? 180 : 96;
+      const minSize = 28;
+      calcSize = Math.max(minSize, Math.min(calcSize, maxSize));
+      target.style.fontSize = `${calcSize.toFixed(1)}px`;
+    }
+
+    // Tính ngày Âm lịch: "Âm lịch: mùng 1 tháng Giêng, năm Bính Ngọ"
+    function updateLunarDate(date, timeZone) {
+      const lunarEl = document.getElementById('clock-date-lunar');
+      if (!lunarEl) return;
+
+      try {
+        const fmt = new Intl.DateTimeFormat('en-u-ca-chinese', {
+          timeZone,
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric'
+        });
+        const parts = fmt.formatToParts(date);
+        let monthRaw = '', dayRaw = '', yearRaw = '';
+
+        for (const p of parts) {
+          if (p.type === 'month') monthRaw = p.value;
+          if (p.type === 'day') dayRaw = p.value;
+          if (p.type === 'relatedYear' || p.type === 'year') yearRaw = p.value;
+        }
+
+        if (!monthRaw || !dayRaw) {
+          lunarEl.style.display = 'none';
+          return;
+        }
+
+        // Xử lý tháng nhuận (Intl trả về dạng "6bis" hoặc "M06L")
+        const isLeap = /bis|L|\+/i.test(monthRaw);
+        const mNum = parseInt(monthRaw.replace(/\D/g, ''), 10);
+        let monthLabel = '';
+        if (isLeap) {
+          monthLabel = `tháng nhuận ${mNum}`;
+        } else if (mNum === 1) {
+          monthLabel = 'tháng Giêng';
+        } else if (mNum === 12) {
+          monthLabel = 'tháng Chạp';
+        } else {
+          monthLabel = `tháng ${mNum}`;
+        }
+
+        // Định dạng ngày mùng / ngày
+        const dNum = parseInt(dayRaw.replace(/\D/g, ''), 10);
+        const dayLabel = dNum <= 10 ? `mùng ${dNum}` : `ngày ${dNum}`;
+
+        // Can Chi của năm Âm lịch
+        let yearCanChi = '';
+        try {
+          const viFmt = new Intl.DateTimeFormat('vi-u-ca-chinese', { timeZone, dateStyle: 'full' });
+          const viParts = viFmt.formatToParts(date);
+          const yPart = viParts.find(p => p.type === 'yearName');
+          if (yPart && yPart.value) yearCanChi = yPart.value;
+        } catch (e) {}
+
+        if (!yearCanChi && yearRaw) {
+          const yNum = parseInt(yearRaw.replace(/\D/g, ''), 10);
+          if (!isNaN(yNum)) {
+            const can = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'][(yNum - 4) % 10];
+            const chi = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'][(yNum - 4) % 12];
+            yearCanChi = `${can} ${chi}`;
+          }
+        }
+
+        lunarEl.textContent = `Âm lịch: ${dayLabel} ${monthLabel}${yearCanChi ? ', năm ' + yearCanChi : ''}`;
+        lunarEl.style.display = 'block';
+      } catch (err) {
+        // Trình duyệt cũ không hỗ trợ thì ẩn dòng này
+        lunarEl.style.display = 'none';
+      }
+    }
+
+    /* ==========================================================================
+       3. TẢI DỮ LIỆU THỜI TIẾT (OPEN-METEO VÀ AIR QUALITY)
+       ========================================================================== */
+    async function loadWeatherData(city) {
+      const reqId = ++currentRequestId;
+      currentCity = { ...city };
+
+      // Cập nhật giao diện tiêu đề & badge ngay
+      document.getElementById('display-city-name').textContent = city.name;
+      updateFavoriteStarButton();
+
+      const refreshBtn = document.getElementById('btn-refresh');
+      if (refreshBtn) refreshBtn.style.opacity = '0.5';
+
+      try {
+        const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility,pressure_msl&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,uv_index,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=${encodeURIComponent(city.timezone || 'auto')}&forecast_days=7`;
+        const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lon}&current=us_aqi,pm2_5`;
+
+        // Gọi song song 2 API
+        const [forecastRes, aqiRes] = await Promise.all([
+          fetch(forecastUrl).then(r => {
+            if (!r.ok) throw new Error('Không thể tải dự báo thời tiết');
+            return r.json();
+          }),
+          fetch(aqiUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+        ]);
+
+        // Chống race-condition: Bỏ qua nếu đã có yêu cầu mới hơn được gửi đi
+        if (reqId !== currentRequestId) return;
+
+        weatherData = forecastRes;
+        aqiData = aqiRes;
+
+        // Nếu thành phố dùng timezone=auto, cập nhật timezone thực từ kết quả API
+        if (forecastRes.timezone) {
+          currentCity.timezone = forecastRes.timezone;
+        }
+
+        // Cập nhật hiển thị múi giờ GMT
+        updateTimezoneBadge(forecastRes.utc_offset_seconds);
+
+        // Lưu vào danh sách gần đây & thành phố hiện tại
+        addToRecents(currentCity);
+        localStorage.setItem('weather_current_city', JSON.stringify(currentCity));
+
+        // Render toàn bộ giao diện thời tiết
+        renderAllWeather();
+      } catch (err) {
+        if (reqId !== currentRequestId) return;
+        showToast('Lỗi: ' + (err.message || 'Không thể kết nối đến máy chủ thời tiết'));
+      } finally {
+        if (reqId === currentRequestId && refreshBtn) {
+          refreshBtn.style.opacity = '1';
+        }
+      }
+    }
+
+    function updateTimezoneBadge(offsetSec) {
+      const badgeEl = document.getElementById('display-tz-badge');
+      if (offsetSec != null) {
+        const hours = offsetSec / 3600;
+        const sign = hours >= 0 ? '+' : '-';
+        const absH = Math.abs(hours);
+        const gmtStr = Number.isInteger(absH) ? `GMT${sign}${absH}` : `GMT${sign}${Math.floor(absH)}:${Math.round((absH % 1) * 60).toString().padStart(2, '0')}`;
+        badgeEl.textContent = `Giờ địa phương · ${gmtStr}`;
+      } else {
+        badgeEl.textContent = `Giờ địa phương`;
+      }
+    }
+
+    /* ==========================================================================
+       4. RENDER TOÀN BỘ GIAO DIỆN THỜI TIẾT
+       ========================================================================== */
+    function renderAllWeather() {
+      if (!weatherData || !weatherData.current) return;
+      const c = weatherData.current;
+      const d = weatherData.daily;
+      const h = weatherData.hourly;
+
+      // 1. Quầng sáng nền mềm theo loại thời tiết
+      applyAmbientWeatherGlow(c.weather_code, c.is_day);
+
+      // 2. Banner Cảnh báo thời tiết
+      checkAndRenderAlerts(c, h);
+
+      // 3. Khối Hiện tại (Hero Card)
+      document.getElementById('current-temp').textContent = `${Math.round(c.temperature_2m)}°`;
+      document.getElementById('current-desc').textContent = getWeatherDescription(c.weather_code);
+      document.getElementById('current-icon-wrap').innerHTML = getWeatherSvg(c.weather_code, c.is_day, 80);
+
+      const maxToday = d.temperature_2m_max ? Math.round(d.temperature_2m_max[0]) : '--';
+      const minToday = d.temperature_2m_min ? Math.round(d.temperature_2m_min[0]) : '--';
+      const feelsLike = Math.round(c.apparent_temperature);
+      document.getElementById('current-hlf').textContent = `C: ${maxToday}° · T: ${minToday}° · Cảm giác ${feelsLike}°`;
+
+      // Mini stat chips
+      document.getElementById('chip-humidity').innerHTML = `Độ ẩm: <strong>${c.relative_humidity_2m}%</strong>`;
+      document.getElementById('chip-wind').innerHTML = `Gió: <strong>${c.wind_speed_10m} km/h</strong>`;
+
+      if (aqiData && aqiData.current && aqiData.current.us_aqi != null) {
+        const aqiVal = aqiData.current.us_aqi;
+        const aqiInfo = getAqiCategory(aqiVal);
+        document.getElementById('chip-aqi').innerHTML = `AQI: <strong class="${aqiInfo.cls}">${aqiVal} (${aqiInfo.label})</strong>`;
+      } else {
+        document.getElementById('chip-aqi').innerHTML = `AQI: <strong>--</strong>`;
+      }
+
+      // 4. Dự báo 24 giờ tới (kèm chèn Bình minh / Hoàng hôn)
+      renderHourlyForecast(h, d, c);
+
+      // 5. Dự báo 7 ngày (thanh nhiệt độ cùng thang đo)
+      renderDailyForecast(d, c.temperature_2m);
+
+      // 6. Lưới Bento Chi Tiết
+      renderBentoGrid(c, d, h);
+    }
+
+    /* ==========================================================================
+       5. QUẦNG SÁNG MỀM THEO THỜI TIẾT
+       ========================================================================== */
+    function applyAmbientWeatherGlow(wmoCode, isDay) {
+      const glowEl = document.getElementById('ambient-glow');
+      if (!glowEl) return;
+      glowEl.className = 'ambient-glow';
+
+      if (wmoCode === 0) {
+        glowEl.classList.add(isDay ? 'ambient-clear-day' : 'ambient-clear-night');
+      } else if (wmoCode >= 1 && wmoCode <= 3) {
+        glowEl.classList.add('ambient-clouds');
+      } else if ((wmoCode >= 51 && wmoCode <= 67) || (wmoCode >= 80 && wmoCode <= 82)) {
+        glowEl.classList.add('ambient-rain');
+      } else if (wmoCode >= 95) {
+        glowEl.classList.add('ambient-storm');
+      } else if (wmoCode >= 71 && wmoCode <= 86) {
+        glowEl.classList.add('ambient-snow');
+      } else {
+        glowEl.classList.add('ambient-clouds');
+      }
+    }
+
+    /* ==========================================================================
+       6. BANNER CẢNH BÁO THỜI TIẾT
+       - Banner cảnh báo khi: mã WMO 82/95/96/99, gió >= 60 km/h,
+         gió giật >= 75 km/h, hoặc % mưa 24h tới >= 80%.
+       ========================================================================== */
+    function checkAndRenderAlerts(current, hourly) {
+      const alertBanner = document.getElementById('alert-banner');
+      const alertBody = document.getElementById('alert-text-body');
+
+      let maxRain24h = 0;
+      if (hourly && hourly.precipitation_probability) {
+        maxRain24h = Math.max(...hourly.precipitation_probability.slice(0, 24));
+      }
+
+      const isSevereWmo = [82, 95, 96, 99].includes(current.weather_code);
+      const isHighWind = current.wind_speed_10m >= 60;
+      const isHighGust = current.wind_gusts_10m >= 75;
+      const isHighRain = maxRain24h >= 80;
+
+      if (isSevereWmo || isHighWind || isHighGust || isHighRain) {
+        const warnings = [];
+        if (isSevereWmo) warnings.push('Giông bão và mưa đá nguy hiểm');
+        if (isHighWind) warnings.push(`Gió mạnh ${current.wind_speed_10m} km/h`);
+        if (isHighGust) warnings.push(`Gió giật lên tới ${current.wind_gusts_10m} km/h`);
+        if (isHighRain) warnings.push(`Khả năng mưa lớn rất cao (${maxRain24h}%)`);
+
+        alertBody.innerHTML = `<strong>Cảnh báo thời tiết:</strong> ${warnings.join(' · ')}. Hãy chú ý an toàn khi di chuyển ngoài trời.`;
+        alertBanner.style.display = 'flex';
+      } else {
+        alertBanner.style.display = 'none';
+      }
+    }
+
+    function dismissAlert() {
+      document.getElementById('alert-banner').style.display = 'none';
+    }
+
+    /* ==========================================================================
+       7. DỰ BÁO 24 GIỜ TỚI (DẢI CUỘN & MỐC BÌNH MINH / HOÀNG HÔN)
+       ========================================================================== */
+    function renderHourlyForecast(hourly, daily, current) {
+      const container = document.getElementById('hourly-scroll-container');
+      if (!container || !hourly || !hourly.time) return;
+      container.innerHTML = '';
+
+      // Tìm vị trí giờ hiện tại trong mảng
+      const currentIsoTime = current.time ? current.time.slice(0, 13) : '';
+      let startIndex = hourly.time.findIndex(t => t.startsWith(currentIsoTime));
+      if (startIndex === -1) startIndex = 0;
+
+      // Lấy danh sách 24 giờ tiếp theo
+      const hoursCount = 24;
+      const sliceTimes = hourly.time.slice(startIndex, startIndex + hoursCount);
+
+      // Chuẩn bị mốc Bình minh & Hoàng hôn
+      const milestones = [];
+      if (daily && daily.sunrise && daily.sunset) {
+        for (let i = 0; i < 2; i++) {
+          if (daily.sunrise[i]) {
+            milestones.push({ time: daily.sunrise[i], type: 'sunrise', label: 'Bình minh' });
+          }
+          if (daily.sunset[i]) {
+            milestones.push({ time: daily.sunset[i], type: 'sunset', label: 'Hoàng hôn' });
+          }
+        }
+      }
+
+      for (let i = 0; i < sliceTimes.length; i++) {
+        const idx = startIndex + i;
+        const timeIso = hourly.time[idx];
+        const nextTimeIso = hourly.time[idx + 1] || '9999';
+
+        // 1. Render ô giờ
+        const itemEl = document.createElement('div');
+        itemEl.className = 'hourly-item';
+
+        const tempVal = Math.round(hourly.temperature_2m[idx]);
+        const rainProb = hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0;
+        const wCode = hourly.weather_code[idx];
+        const isDayVal = hourly.is_day ? hourly.is_day[idx] : 1;
+
+        let timeLabel = '';
+        if (i === 0) {
+          timeLabel = 'Bây giờ';
+        } else {
+          const hourNum = parseInt(timeIso.slice(11, 13), 10);
+          timeLabel = is12HourCycle ? (hourNum % 12 || 12) + (hourNum >= 12 ? ' CH' : ' SA') : `${String(hourNum).padStart(2, '0')}:00`;
+        }
+
+        const rainHtml = rainProb >= 20 ? `${rainProb}%` : '';
+
+        itemEl.innerHTML = `
+          <div class="hourly-time">${timeLabel}</div>
+          <div class="hourly-icon">${getWeatherSvg(wCode, isDayVal, 28)}</div>
+          <div class="hourly-rain">${rainHtml}</div>
+          <div class="hourly-temp">${tempVal}°</div>
+        `;
+        container.appendChild(itemEl);
+
+        // 2. Chèn mốc Bình minh / Hoàng hôn nếu nằm giữa giờ này và giờ tiếp theo
+        milestones.forEach(m => {
+          if (m.time >= timeIso && m.time < nextTimeIso) {
+            const mTimeStr = m.time.slice(11, 16);
+            const mItem = document.createElement('div');
+            mItem.className = 'hourly-item milestone';
+            mItem.innerHTML = `
+              <div class="hourly-time">${mTimeStr}</div>
+              <div class="hourly-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f2b43c" stroke-width="2">
+                  <path d="M12 2v6m0 10v4M4.93 4.93l4.24 4.24m5.66 5.66 4.24 4.24M2 12h6m10 0h4M4.93 19.07l4.24-4.24m5.66-5.66 4.24-4.24"></path>
+                </svg>
+              </div>
+              <div class="hourly-rain"></div>
+              <div class="hourly-label">${m.label}</div>
+            `;
+            container.appendChild(mItem);
+          }
+        });
+      }
+    }
+
+    /* ==========================================================================
+       8. DỰ BÁO 7 NGÀY (THANH NHIỆT ĐỘ CÙNG THANG ĐO)
+       ========================================================================== */
+    function renderDailyForecast(daily, currentTemp) {
+      const listEl = document.getElementById('daily-list');
+      if (!listEl || !daily || !daily.time) return;
+      listEl.innerHTML = '';
+
+      // Tìm nhiệt độ thấp nhất và cao nhất của cả 7 ngày để làm thang đo chung
+      const allMins = daily.temperature_2m_min;
+      const allMaxs = daily.temperature_2m_max;
+      const weekMin = Math.min(...allMins);
+      const weekMax = Math.max(...allMaxs);
+      const weekRange = weekMax - weekMin || 1;
+
+      for (let i = 0; i < daily.time.length; i++) {
+        const dateStr = daily.time[i]; // 'YYYY-MM-DD'
+        const parts = dateStr.split('-');
+        const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+
+        let dayTitle = '';
+        if (i === 0) {
+          dayTitle = 'Hôm nay';
+        } else {
+          const weekdayNames = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+          dayTitle = `${weekdayNames[dObj.getDay()]}, ${parts[2]}/${parts[1]}`;
+        }
+
+        const dMin = Math.round(daily.temperature_2m_min[i]);
+        const dMax = Math.round(daily.temperature_2m_max[i]);
+        const rainChance = daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0;
+        const wCode = daily.weather_code[i];
+
+        // Tính vị trí thanh khoảng nhiệt độ trong tuần
+        const leftPercent = ((dMin - weekMin) / weekRange) * 100;
+        const widthPercent = ((dMax - dMin) / weekRange) * 100;
+
+        // Chấm nhiệt độ hiện tại (chỉ hiện trên dòng Hôm nay)
+        let dotHtml = '';
+        if (i === 0 && currentTemp != null) {
+          const dotPercent = Math.max(0, Math.min(100, ((currentTemp - weekMin) / weekRange) * 100));
+          dotHtml = `<div class="daily-bar-dot" style="left: ${dotPercent.toFixed(1)}%;"></div>`;
+        }
+
+        const rainText = rainChance >= 20 ? `${rainChance}%` : '';
+
+        const rowEl = document.createElement('div');
+        rowEl.className = 'daily-row';
+        rowEl.innerHTML = `
+          <div class="daily-name">${dayTitle}</div>
+          <div class="daily-icon-cell">${getWeatherSvg(wCode, 1, 26)}</div>
+          <div class="daily-rain-chance">${rainText}</div>
+          <div class="daily-temp-low">${dMin}°</div>
+          <div class="daily-bar-container">
+            <div class="daily-bar-range" style="left: ${leftPercent.toFixed(1)}%; width: ${Math.max(4, widthPercent).toFixed(1)}%;"></div>
+            ${dotHtml}
+          </div>
+          <div class="daily-temp-high">${dMax}°</div>
+        `;
+        listEl.appendChild(rowEl);
+      }
+    }
+
+    /* ==========================================================================
+       9. RENDER CÁC Ô BENTO GRID CHI TIẾT
+       ========================================================================== */
+    function renderBentoGrid(current, daily, hourly) {
+      // 1. Ô Gió
+      const speed = current.wind_speed_10m;
+      const gust = current.wind_gusts_10m || speed;
+      const dirDeg = current.wind_direction_10m || 0;
+
+      document.getElementById('compass-center-speed').textContent = Math.round(speed);
+      document.getElementById('wind-speed-text').textContent = `${speed} km/h`;
+      document.getElementById('wind-gusts-text').textContent = `Gió giật: ${gust} km/h`;
+      document.getElementById('wind-dir-text').textContent = `Hướng: ${getCompassDirectionName(dirDeg)} (${dirDeg}°)`;
+
+      // Đầu mũi tên chỉ hướng gió THỔI TỚI: (dirDeg + 180) % 360
+      const blowToDeg = (dirDeg + 180) % 360;
+      const arrowGroup = document.getElementById('compass-arrow-group');
+      if (arrowGroup) {
+        arrowGroup.style.transform = `rotate(${blowToDeg}deg)`;
+      }
+
+      // 2. Ô Mặt Trời
+      renderSunCard(daily, current);
+
+      // 3. Ô AQI
+      renderAqiCard();
+
+      // 4. Ô UV Index
+      const maxUv = daily.uv_index_max ? daily.uv_index_max[0] : 0;
+      document.getElementById('uv-stat-text').textContent = maxUv.toFixed(1);
+      const uvPercent = Math.min(100, (maxUv / 12) * 100);
+      document.getElementById('uv-indicator-dot').style.left = `${uvPercent}%`;
+      document.getElementById('uv-advice-text').textContent = getUvAdvice(maxUv);
+
+      // 5. Cảm giác như
+      const diff = current.apparent_temperature - current.temperature_2m;
+      document.getElementById('feels-stat-text').textContent = `${Math.round(current.apparent_temperature)}°`;
+      if (diff >= 2) {
+        document.getElementById('feels-advice-text').textContent = 'Cảm giác nóng hơn nhiệt độ thực tế do độ ẩm cao.';
+      } else if (diff <= -2) {
+        document.getElementById('feels-advice-text').textContent = 'Cảm giác mát hơn nhiệt độ thực tế do gió thổi.';
+      } else {
+        document.getElementById('feels-advice-text').textContent = 'Nhiệt độ cảm nhận tương đương với thực tế.';
+      }
+
+      // 6. Độ ẩm & Điểm sương
+      document.getElementById('humidity-stat-text').textContent = `${current.relative_humidity_2m}%`;
+      const dewVal = current.dew_point_2m != null ? `${current.dew_point_2m}°C` : '--';
+      document.getElementById('dew-point-text').textContent = `Điểm sương: ${dewVal}`;
+
+      // 7. Mưa 24h tới
+      let maxProb24 = 0;
+      let sumMm24 = 0;
+      if (hourly && hourly.precipitation_probability) {
+        maxProb24 = Math.max(...hourly.precipitation_probability.slice(0, 24));
+        sumMm24 = hourly.precipitation.slice(0, 24).reduce((a, b) => a + (b || 0), 0);
+      }
+      document.getElementById('rain-stat-text').textContent = `${maxProb24}%`;
+      document.getElementById('rain-accum-text').textContent = `Lượng mưa dự kiến: ${sumMm24.toFixed(1)} mm`;
+
+      // 8. Tầm nhìn
+      const visKm = current.visibility != null ? (current.visibility / 1000).toFixed(1) : '--';
+      document.getElementById('visibility-stat-text').textContent = `${visKm} km`;
+      if (visKm >= 10) {
+        document.getElementById('visibility-desc-text').textContent = 'Tầm nhìn rất rõ ràng.';
+      } else if (visKm >= 5) {
+        document.getElementById('visibility-desc-text').textContent = 'Tầm nhìn tương đối tốt.';
+      } else {
+        document.getElementById('visibility-desc-text').textContent = 'Tầm nhìn hạn chế do sương hoặc mưa.';
+      }
+
+      // 9. Áp suất
+      const press = current.pressure_msl ? Math.round(current.pressure_msl) : 1013;
+      document.getElementById('pressure-stat-text').textContent = `${press} hPa`;
+      if (press >= 1016) {
+        document.getElementById('pressure-desc-text').textContent = 'Áp suất cao, trời quang ráo.';
+      } else if (press <= 1010) {
+        document.getElementById('pressure-desc-text').textContent = 'Áp suất thấp, có thể có mây mưa.';
+      } else {
+        document.getElementById('pressure-desc-text').textContent = 'Khí quyển ổn định bình thường.';
+      }
+    }
+
+    /* ==========================================================================
+       10. VÒNG CUNG MẶT TRỜI (BÉZIER & CHẤM MẶT TRỜI HIỆN TẠI)
+       ========================================================================== */
+    function renderSunCard(daily, current) {
+      if (!daily || !daily.sunrise || !daily.sunset) return;
+
+      const sunriseStr = daily.sunrise[0]; // '2026-11-27T05:51'
+      const sunsetStr = daily.sunset[0];   // '2026-11-27T17:31'
+
+      const srTime = sunriseStr.slice(11, 16);
+      const ssTime = sunsetStr.slice(11, 16);
+
+      document.getElementById('sun-rise-time').textContent = srTime;
+      document.getElementById('sun-set-time').textContent = ssTime;
+
+      // Tính tỉ lệ phần trăm ban ngày đã trôi qua
+      const now = new Date();
+      // Chuyển đổi giờ thành phố
+      let currentHourDec = now.getHours() + now.getMinutes() / 60;
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: currentCity.timezone,
+          hour: 'numeric',
+          minute: 'numeric',
+          hourCycle: 'h23'
+        }).formatToParts(now);
+        const h = parseInt(parts.find(p => p.type === 'hour')?.value || '12', 10);
+        const m = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
+        currentHourDec = h + m / 60;
+      } catch (e) {}
+
+      const srH = parseInt(srTime.slice(0, 2), 10) + parseInt(srTime.slice(3, 5), 10) / 60;
+      const ssH = parseInt(ssTime.slice(0, 2), 10) + parseInt(ssTime.slice(3, 5), 10) / 60;
+
+      let progress = 0;
+      let note = '';
+
+      if (currentHourDec < srH) {
+        progress = 0;
+        const diffH = Math.floor(srH - currentHourDec);
+        const diffM = Math.round(((srH - currentHourDec) % 1) * 60);
+        note = `Bình minh lúc ${srTime} (còn ${diffH > 0 ? diffH + ' giờ ' : ''}${diffM} phút)`;
+      } else if (currentHourDec >= srH && currentHourDec <= ssH) {
+        progress = (currentHourDec - srH) / (ssH - srH);
+        const remainH = Math.floor(ssH - currentHourDec);
+        const remainM = Math.round(((ssH - currentHourDec) % 1) * 60);
+        note = `Còn ${remainH > 0 ? remainH + ' giờ ' : ''}${remainM} phút đến hoàng hôn`;
+      } else {
+        progress = 1;
+        const tomorrowSr = daily.sunrise[1] ? daily.sunrise[1].slice(11, 16) : srTime;
+        note = `Bình minh ngày mai lúc ${tomorrowSr}`;
+      }
+
+      document.getElementById('sun-note').textContent = note;
+
+      // Cập nhật đường cong Bézier: M 30,78 Q 140,10 250,78
+      // Tọa độ Bézier bậc 2: P(t) = (1-t)^2 P0 + 2(1-t)t P1 + t^2 P2
+      const t = Math.max(0, Math.min(1, progress));
+      const p0 = { x: 30, y: 78 };
+      const p1 = { x: 140, y: 10 };
+      const p2 = { x: 250, y: 78 };
+
+      const cx = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * p1.x + t * t * p2.x;
+      const cy = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * p1.y + t * t * p2.y;
+
+      const sunDot = document.getElementById('sun-dot');
+      if (sunDot) {
+        sunDot.setAttribute('cx', cx.toFixed(1));
+        sunDot.setAttribute('cy', cy.toFixed(1));
+      }
+
+      // Cắt đoạn arc đã qua bằng stroke-dashoffset
+      const elapsedPath = document.getElementById('sun-arc-elapsed');
+      if (elapsedPath) {
+        const totalLen = elapsedPath.getTotalLength() || 240;
+        elapsedPath.style.strokeDasharray = totalLen;
+        elapsedPath.style.strokeDashoffset = totalLen * (1 - t);
+      }
+    }
+
+    /* ==========================================================================
+       11. Ô CHẤT LƯỢNG KHÔNG KHÍ (AQI)
+       ========================================================================== */
+    function renderAqiCard() {
+      const aqiStat = document.getElementById('aqi-stat-text');
+      const badge = document.getElementById('aqi-level-badge');
+      const desc = document.getElementById('aqi-desc-text');
+      const pm25 = document.getElementById('aqi-pm25-text');
+      const dot = document.getElementById('aqi-indicator-dot');
+
+      if (!aqiData || !aqiData.current || aqiData.current.us_aqi == null) {
+        aqiStat.textContent = '--';
+        badge.textContent = 'Không có dữ liệu';
+        desc.textContent = 'Không thể tải chỉ số AQI của khu vực này.';
+        pm25.textContent = '';
+        dot.style.left = '0%';
+        return;
+      }
+
+      const val = aqiData.current.us_aqi;
+      const pm = aqiData.current.pm2_5;
+      const info = getAqiCategory(val);
+
+      aqiStat.textContent = val;
+      badge.textContent = info.label;
+      badge.className = info.cls;
+      desc.textContent = info.desc;
+      pm25.textContent = pm != null ? `Nồng độ PM2.5: ${pm} μg/m³` : '';
+
+      const percent = Math.min(100, (val / 300) * 100);
+      dot.style.left = `${percent}%`;
+    }
+
+    function getAqiCategory(aqi) {
+      if (aqi <= 50) {
+        return { label: 'Tốt', cls: 'lvl-1', desc: 'Chất lượng không khí trong lành, lý tưởng cho mọi hoạt động ngoài trời.' };
+      }
+      if (aqi <= 100) {
+        return { label: 'Trung bình', cls: 'lvl-2', desc: 'Chất lượng chấp nhận được. Nhóm cực kỳ nhạy cảm nên hạn chế gắng sức kéo dài.' };
+      }
+      if (aqi <= 150) {
+        return { label: 'Kém (Nhạy cảm)', cls: 'lvl-3', desc: 'Nhóm người nhạy cảm (trẻ nhỏ, người lớn tuổi) nên giảm hoạt động ngoài trời.' };
+      }
+      if (aqi <= 200) {
+        return { label: 'Rất kém', cls: 'lvl-4', desc: 'Có hại cho sức khỏe. Người dân nên hạn chế ra đường và đeo khẩu trang chống bụi.' };
+      }
+      if (aqi <= 300) {
+        return { label: 'Nguy hại', cls: 'lvl-5', desc: 'Cảnh báo sức khỏe khẩn cấp. Mọi người nên ở trong nhà và đóng kín cửa sổ.' };
+      }
+      return { label: 'Đặc biệt nguy hại', cls: 'lvl-6', desc: 'Báo động nghiêm trọng. Tránh mọi hoạt động ngoài trời.' };
+    }
+
+    function getUvAdvice(uv) {
+      if (uv <= 2) return 'Mức thấp. An toàn khi ở ngoài trời.';
+      if (uv <= 5) return 'Mức trung bình. Nên thoa kem chống nắng khi ra ngoài.';
+      if (uv <= 7) return 'Mức cao. Cần kính râm, mũ rộng vành và áo chống nắng.';
+      if (uv <= 10) return 'Rất cao. Hạn chế tiếp xúc trực tiếp ánh nắng từ 10h-16h.';
+      return 'Cực độ nguy hại. Nguy cơ bỏng da trong thời gian ngắn.';
+    }
+
+    function getCompassDirectionName(deg) {
+      const dirs = ['Bắc', 'Đông Bắc', 'Đông', 'Đông Nam', 'Nam', 'Tây Nam', 'Tây', 'Tây Bắc'];
+      const index = Math.round(deg / 45) % 8;
+      return dirs[index];
+    }
+
+    /* ==========================================================================
+       12. LA BÀN THẬT (DEVICE ORIENTATION TRÊN ĐIỆN THOẠI)
+       ========================================================================== */
+    function toggleRealCompass() {
+      if (isRealCompassActive) {
+        stopRealCompass();
+      } else {
+        startRealCompass();
+      }
+    }
+
+    function startRealCompass() {
+      if (!window.DeviceOrientationEvent) {
+        showToast('Thiết bị không hỗ trợ cảm biến la bàn');
+        return;
+      }
+
+      realCompassDataReceived = false;
+      const btn = document.getElementById('real-compass-btn');
+      if (btn) btn.classList.add('active');
+
+      // iOS 13+ xin quyền truy cập cảm biến
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then(state => {
+            if (state === 'granted') {
+              bindOrientationListeners();
+            } else {
+              stopRealCompass();
+              showToast('Quyền truy cập cảm biến bị từ chối');
+            }
+          })
+          .catch(() => {
+            stopRealCompass();
+            showToast('Không thể xin quyền cảm biến la bàn');
+          });
+      } else {
+        bindOrientationListeners();
+      }
+
+      // Hẹn giờ 3 giây: nếu không có dữ liệu -> báo không hỗ trợ
+      clearTimeout(realCompassTimer);
+      realCompassTimer = setTimeout(() => {
+        if (!realCompassDataReceived) {
+          stopRealCompass();
+          showToast('Thiết bị không hỗ trợ cảm biến la bàn');
+        }
+      }, 3000);
+    }
+
+    function bindOrientationListeners() {
+      isRealCompassActive = true;
+      window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+      window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    }
+
+    function handleDeviceOrientation(e) {
+      let heading = null;
+      if (e.webkitCompassHeading != null) {
+        heading = e.webkitCompassHeading; // iOS
+      } else if (e.absolute && e.alpha != null) {
+        heading = (360 - e.alpha) % 360; // Android absolute
+      } else if (e.alpha != null) {
+        heading = (360 - e.alpha) % 360; // Android relative
+      }
+
+      if (heading != null && !isNaN(heading)) {
+        realCompassDataReceived = true;
+        clearTimeout(realCompassTimer);
+
+        // Xoay mặt la bàn (compass-rose) theo hướng quay của điện thoại
+        const rose = document.getElementById('compass-rose');
+        if (rose) {
+          rose.style.transform = `rotate(${-heading}deg)`;
+        }
+      }
+    }
+
+    function stopRealCompass() {
+      isRealCompassActive = false;
+      clearTimeout(realCompassTimer);
+      window.removeEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+      window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+
+      const btn = document.getElementById('real-compass-btn');
+      if (btn) btn.classList.remove('active');
+
+      const rose = document.getElementById('compass-rose');
+      if (rose) rose.style.transform = 'rotate(0deg)';
+    }
+
+    /* ==========================================================================
+       13. CHẾ ĐỘ THEME: TỰ ĐỘNG -> SÁNG -> TỐI (LOCALSTORAGE)
+       ========================================================================== */
+    function initTheme() {
+      const saved = localStorage.getItem('weather_theme_mode');
+      if (saved && ['auto', 'light', 'dark'].includes(saved)) {
+        themeMode = saved;
+      } else {
+        themeMode = 'auto';
+      }
+      applyTheme();
+    }
+
+    function cycleThemeMode() {
+      if (themeMode === 'auto') themeMode = 'light';
+      else if (themeMode === 'light') themeMode = 'dark';
+      else themeMode = 'auto';
+
+      localStorage.setItem('weather_theme_mode', themeMode);
+      applyTheme();
+      showToast(`Giao diện: ${themeMode === 'auto' ? 'Tự động theo mặt trời' : (themeMode === 'light' ? 'Chế độ Sáng' : 'Chế độ Tối')}`);
+    }
+
+    function applyTheme() {
+      const themeLabel = document.getElementById('theme-label');
+
+      if (themeMode === 'light') {
+        document.body.setAttribute('data-theme', 'light');
+        if (themeLabel) themeLabel.textContent = 'Sáng';
+      } else if (themeMode === 'dark') {
+        document.body.setAttribute('data-theme', 'dark');
+        if (themeLabel) themeLabel.textContent = 'Tối';
+      } else {
+        if (themeLabel) themeLabel.textContent = 'Tự động';
+        applyAutoTheme();
+      }
+    }
+
+    // Chế độ tự động: Sáng từ bình minh tới hoàng hôn thật của thành phố (mặc định 6h-18h)
+    function applyAutoTheme() {
+      let isDaytime = true;
+      if (weatherData && weatherData.daily && weatherData.daily.sunrise && weatherData.daily.sunset) {
+        const srStr = weatherData.daily.sunrise[0].slice(11, 16);
+        const ssStr = weatherData.daily.sunset[0].slice(11, 16);
+        const srH = parseInt(srStr.slice(0, 2), 10) + parseInt(srStr.slice(3, 5), 10) / 60;
+        const ssH = parseInt(ssStr.slice(0, 2), 10) + parseInt(ssStr.slice(3, 5), 10) / 60;
+
+        const now = new Date();
+        let curH = now.getHours() + now.getMinutes() / 60;
+        try {
+          const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: currentCity.timezone,
+            hour: 'numeric',
+            minute: 'numeric',
+            hourCycle: 'h23'
+          }).formatToParts(now);
+          const h = parseInt(parts.find(p => p.type === 'hour')?.value || '12', 10);
+          const m = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
+          curH = h + m / 60;
+        } catch (e) {}
+
+        isDaytime = curH >= srH && curH < ssH;
+      } else {
+        const now = new Date();
+        const h = now.getHours();
+        isDaytime = h >= 6 && h < 18;
+      }
+
+      document.body.setAttribute('data-theme', isDaytime ? 'light' : 'dark');
+    }
+
+    /* ==========================================================================
+       14. ĐỊNH DẠNG GIỜ 12H / 24H (LOCALSTORAGE)
+       ========================================================================== */
+    function initHourCycle() {
+      const saved = localStorage.getItem('weather_hour_cycle');
+      is12HourCycle = saved === '12h';
+      updateHourCycleButton();
+    }
+
+    function toggleHourCycle() {
+      is12HourCycle = !is12HourCycle;
+      localStorage.setItem('weather_hour_cycle', is12HourCycle ? '12h' : '24h');
+      updateHourCycleButton();
+      updateClock();
+      if (weatherData) {
+        renderHourlyForecast(weatherData.hourly, weatherData.daily, weatherData.current);
+      }
+      showToast(`Đã chuyển sang định dạng ${is12HourCycle ? '12 giờ (AM/PM)' : '24 giờ'}`);
+    }
+
+    function updateHourCycleButton() {
+      const label = document.getElementById('hour-cycle-label');
+      if (label) label.textContent = is12HourCycle ? '12h' : '24h';
+    }
+
+    /* ==========================================================================
+       15. CHẾ ĐỘ TOÀN MÀN HÌNH (FULLSCREEN API)
+       ========================================================================== */
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          showToast('Không thể bật toàn màn hình trên trình duyệt này');
+        });
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement) {
+        document.body.classList.add('is-fullscreen');
+        fitClockText(document.getElementById('clock-time').textContent);
+      } else {
+        document.body.classList.remove('is-fullscreen');
+        fitClockText(document.getElementById('clock-time').textContent);
+      }
+    });
+
+    // Thoát toàn màn hình khi nhấn phím Esc
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('is-fullscreen')) {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+      // Phím tắt / để mở tìm kiếm
+      if (e.key === '/' && !document.getElementById('search-overlay').style.display.includes('flex')) {
+        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (activeTag !== 'input') {
+          e.preventDefault();
+          openSearchModal();
+        }
+      }
+    });
+
+    /* ==========================================================================
+       16. QUẢN LÝ THÀNH PHỐ YÊU THÍCH & GẦN ĐÂY (LOCALSTORAGE)
+       ========================================================================== */
+    function initFavoritesAndRecents() {
+      try {
+        favorites = JSON.parse(localStorage.getItem('weather_favorites')) || [
+          { name: 'TP. Hồ Chí Minh', country: 'Việt Nam', lat: 10.82302, lon: 106.62965, timezone: 'Asia/Ho_Chi_Minh' },
+          { name: 'Hà Nội', country: 'Việt Nam', lat: 21.0245, lon: 105.84117, timezone: 'Asia/Bangkok' },
+          { name: 'Đà Nẵng', country: 'Việt Nam', lat: 16.06778, lon: 108.22083, timezone: 'Asia/Bangkok' }
+        ];
+      } catch (e) {
+        favorites = [];
+      }
+
+      try {
+        recents = JSON.parse(localStorage.getItem('weather_recents')) || [];
+      } catch (e) {
+        recents = [];
+      }
+
+      renderChips();
+    }
+
+    function renderChips() {
+      // 1. Yêu thích (tối đa 8, nhấp đúp để bỏ hoặc bấm nút x)
+      const favList = document.getElementById('fav-chips-list');
+      if (favList) {
+        favList.innerHTML = '';
+        favorites.slice(0, 8).forEach((city, idx) => {
+          const chip = document.createElement('div');
+          chip.className = `city-chip ${isSameCity(city, currentCity) ? 'active' : ''}`;
+          chip.title = 'Nhấp để xem, nhấp đúp để bỏ yêu thích';
+          chip.innerHTML = `
+            <span>${city.name}</span>
+            <span class="chip-remove" title="Xóa khỏi Yêu thích" onclick="event.stopPropagation(); removeFavorite(${idx})">&times;</span>
+          `;
+          chip.onclick = () => loadWeatherData(city);
+          chip.ondblclick = () => removeFavorite(idx);
+          favList.appendChild(chip);
+        });
+      }
+
+      // 2. Gần đây (tối đa 5 thành phố gần nhất)
+      const recentList = document.getElementById('recent-chips-list');
+      if (recentList) {
+        recentList.innerHTML = '';
+        recents.slice(0, 5).forEach((city) => {
+          const chip = document.createElement('div');
+          chip.className = `city-chip ${isSameCity(city, currentCity) ? 'active' : ''}`;
+          chip.innerHTML = `<span>${city.name}</span>`;
+          chip.onclick = () => loadWeatherData(city);
+          recentList.appendChild(chip);
+        });
+      }
+
+      updateFavoriteStarButton();
+    }
+
+    function toggleCurrentFavorite() {
+      const idx = favorites.findIndex(c => isSameCity(c, currentCity));
+      if (idx !== -1) {
+        favorites.splice(idx, 1);
+        showToast(`Đã xóa ${currentCity.name} khỏi danh sách Yêu thích`);
+      } else {
+        if (favorites.length >= 8) {
+          showToast('Danh sách Yêu thích tối đa 8 thành phố');
+          return;
+        }
+        favorites.push({ ...currentCity });
+        showToast(`Đã thêm ${currentCity.name} vào danh sách Yêu thích`);
+      }
+      localStorage.setItem('weather_favorites', JSON.stringify(favorites));
+      renderChips();
+    }
+
+    function removeFavorite(index) {
+      if (index >= 0 && index < favorites.length) {
+        const removed = favorites.splice(index, 1);
+        localStorage.setItem('weather_favorites', JSON.stringify(favorites));
+        renderChips();
+        if (removed[0]) showToast(`Đã xóa ${removed[0].name} khỏi Yêu thích`);
+      }
+    }
+
+    function addToRecents(city) {
+      // Lọc trùng và đưa lên đầu danh sách
+      recents = recents.filter(c => !isSameCity(c, city));
+      recents.unshift({ ...city });
+      if (recents.length > 5) recents.pop();
+      localStorage.setItem('weather_recents', JSON.stringify(recents));
+      renderChips();
+    }
+
+    function isSameCity(a, b) {
+      if (!a || !b) return false;
+      if (a.name === b.name) return true;
+      return Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
+    }
+
+    function updateFavoriteStarButton() {
+      const starBtn = document.getElementById('star-fav-btn');
+      if (!starBtn) return;
+      const isFav = favorites.some(c => isSameCity(c, currentCity));
+      if (isFav) {
+        starBtn.classList.add('active');
+        starBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="#f2b43c" stroke="#f2b43c" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+      } else {
+        starBtn.classList.remove('active');
+        starBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+      }
+    }
+
+    /* ==========================================================================
+       17. TÌM KIẾM THÀNH PHỐ (GEOCODING API OPEN-METEO)
+       ========================================================================== */
+    let searchDebounceTimer = null;
+
+    function openSearchModal() {
+      const overlay = document.getElementById('search-overlay');
+      const input = document.getElementById('search-input');
+      overlay.style.display = 'flex';
+      input.value = '';
+      input.focus();
+      document.getElementById('search-results-list').innerHTML = `
+        <div class="search-empty">Gõ tên thành phố để tìm kiếm (vd: Ha Noi, Da Nang, London...)</div>
+      `;
+    }
+
+    function closeSearchModal() {
+      document.getElementById('search-overlay').style.display = 'none';
+    }
+
+    function handleOverlayClick(e) {
+      if (e.target.id === 'search-overlay') {
+        closeSearchModal();
+      }
+    }
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      const query = e.target.value.trim();
+      clearTimeout(searchDebounceTimer);
+
+      if (query.length < 2) {
+        document.getElementById('search-results-list').innerHTML = `
+          <div class="search-empty">Gõ ít nhất 2 ký tự để tìm kiếm...</div>
+        `;
+        return;
+      }
+
+      searchDebounceTimer = setTimeout(() => {
+        executeCitySearch(query);
+      }, 300);
+    });
+
+    async function executeCitySearch(query) {
+      const listEl = document.getElementById('search-results-list');
+      listEl.innerHTML = `<div class="search-empty">Đang tìm kiếm...</div>`;
+
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=vi`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.results || data.results.length === 0) {
+          listEl.innerHTML = `<div class="search-empty">Không tìm thấy địa điểm nào khớp với "${query}"</div>`;
+          return;
+        }
+
+        listEl.innerHTML = '';
+        data.results.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'search-result-item';
+
+          const subParts = [item.admin1, item.country].filter(Boolean);
+          div.innerHTML = `
+            <div class="search-item-title">${item.name}</div>
+            <div class="search-item-subtitle">${subParts.join(', ')} · Múi giờ: ${item.timezone || 'Tự động'}</div>
+          `;
+
+          div.onclick = () => {
+            closeSearchModal();
+            loadWeatherData({
+              name: item.name,
+              country: item.country || '',
+              admin1: item.admin1 || '',
+              lat: item.latitude,
+              lon: item.longitude,
+              timezone: item.timezone || 'auto'
+            });
+          };
+
+          listEl.appendChild(div);
+        });
+      } catch (err) {
+        listEl.innerHTML = `<div class="search-empty">Không thể kết nối đến máy chủ tìm kiếm.</div>`;
+      }
+    }
+
+    /* ==========================================================================
+       18. NÚT VỊ TRÍ CỦA TÔI (NAVIGATOR.GEOLOCATION + BIGDATACLOUD REVERSE GEO)
+       ========================================================================== */
+    function handleMyLocation() {
+      if (!navigator.geolocation) {
+        showToast('Trình duyệt không hỗ trợ định vị GPS');
+        return;
+      }
+
+      const btn = document.getElementById('btn-my-location');
+      if (btn) btn.style.opacity = '0.5';
+      showToast('Đang xác định vị trí của bạn...');
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          if (btn) btn.style.opacity = '1';
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+
+          let detectedName = 'Vị trí của tôi';
+          let detectedCountry = '';
+
+          try {
+            // Reverse geocoding bằng BigDataCloud
+            const revUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=vi`;
+            const r = await fetch(revUrl);
+            if (r.ok) {
+              const geo = await r.json();
+              detectedName = geo.city || geo.locality || geo.principalSubdivision || 'Vị trí của tôi';
+              detectedCountry = geo.countryName || '';
+            }
+          } catch (e) {
+            console.warn('Lỗi reverse geocoding:', e);
+          }
+
+          // Gọi dự báo với timezone=auto để lấy timezone thực từ data.timezone
+          loadWeatherData({
+            name: detectedName,
+            country: detectedCountry,
+            lat: lat,
+            lon: lon,
+            timezone: 'auto'
+          });
+
+          showToast(`Đã tìm thấy: ${detectedName}`);
+        },
+        (err) => {
+          if (btn) btn.style.opacity = '1';
+          let msg = 'Không thể lấy vị trí hiện tại.';
+          if (err.code === 1) msg = 'Vui lòng cấp quyền vị trí cho trang web.';
+          else if (err.code === 2) msg = 'Không nhận được tín hiệu định vị.';
+          else if (err.code === 3) msg = 'Hết thời gian chờ định vị.';
+          showToast(msg);
+        },
+        { timeout: 10000, enableHighAccuracy: true }
+      );
+    }
+
+    /* ==========================================================================
+       19. LÀM MỚI & THÔNG BÁO TOAST
+       ========================================================================== */
+    function refreshCurrentWeather() {
+      if (currentCity) {
+        showToast('Đang làm mới thời tiết...');
+        loadWeatherData(currentCity);
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.style.display = 'none';
+      }, 3500);
+    }
+
+    /* ==========================================================================
+       20. KHỞI CHẠY ỨNG DỤNG (INITIALIZATION)
+       ========================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 1. Khởi tạo cấu hình đã lưu
+      initTheme();
+      initHourCycle();
+      initFavoritesAndRecents();
+
+      // 2. Tải thành phố đã lưu từ trước hoặc mặc định TP. Hồ Chí Minh
+      let savedCity = null;
+      try {
+        savedCity = JSON.parse(localStorage.getItem('weather_current_city'));
+      } catch (e) {}
+
+      if (savedCity && savedCity.lat && savedCity.lon) {
+        currentCity = savedCity;
+      } else {
+        currentCity = { ...DEFAULT_CITY };
+      }
+
+      // 3. Tải dữ liệu thời tiết ban đầu
+      loadWeatherData(currentCity);
+
+      // 4. Kích hoạt đồng hồ cập nhật mỗi giây (1000ms)
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      // 5. Tự động làm mới thời tiết mỗi 10 phút (10 * 60 * 1000 ms)
+      setInterval(() => {
+        if (currentCity) {
+          loadWeatherData(currentCity);
+        }
+      }, 10 * 60 * 1000);
+
+      // 6. Tự động điều chỉnh lại kích cỡ chữ đồng hồ khi thay đổi kích thước cửa sổ
+      window.addEventListener('resize', () => {
+        fitClockText(document.getElementById('clock-time').textContent);
+      });
+    });
+  </script>
+</body>
+</html>
